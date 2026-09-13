@@ -1,49 +1,9 @@
-
--- final_database.sql
--- Local Homestay & Tourism Hub — Integrated Database
--- Owner: Damidu (Architecture & Integration)
--- Target: MySQL 8.0+ (relies on CHECK constraints, triggers, EVENTS)
--- =====================================================================
---
--- ARCHITECTURE DECISIONS (apply to the whole schema, override anything
--- that conflicts in the individual module files):
---
---   1. Naming:      snake_case, plural table names, singular_id PKs
---                    (user_id, property_id, booking_id ...). FK columns
---                    reuse the referenced PK's name.
---   2. Inheritance:  Single Table Inheritance — one `users` table with
---                    a `role` column. No separate Host/Guest/Admin
---                    tables, no Account table (merged into User).
---   3. Status values: ALWAYS lowercase, ALWAYS enforced with an
---                    explicit CHECK constraint (not MySQL ENUM, so
---                    values can be extended later without ALTER TABLE
---                    rewriting the column type).
---   4. Derived data: `bookings.booking_status = 'completed'` is never
---                    set directly by application code. It is flipped
---                    automatically by a scheduled EVENT once
---                    check_out_date has passed.
---   5. Cross-table business rules that a plain FK/CHECK cannot express
---                    (role correctness, guest-capacity, double-booking,
---                    review-eligibility) are enforced with TRIGGERS,
---                    not left to the application layer.
---
--- =====================================================================
-
-
--- =====================================================================
--- 0. DATABASE
--- =====================================================================
 CREATE DATABASE IF NOT EXISTS homestay_tourism_hub
-    CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci; -- This just sets how the database stores and compares text.
+-- This sets how the database stores and compares text.
+    CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci; 
 
 USE homestay_tourism_hub;
 
-
--- 1. USERS  (module: Sasindu)
---    FIX: nic_number is now nullable (host-only). nationality added
---    (guest-only, was missing entirely). A CHECK enforces the right
---    field is present for the right role instead of trusting the app.
--- =====================================================================
 CREATE TABLE users (
     user_id         INT AUTO_INCREMENT PRIMARY KEY,
     name            VARCHAR(100) NOT NULL,
@@ -70,12 +30,6 @@ CREATE TABLE users (
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
 
 
--- =====================================================================
--- 2. PROPERTIES  (module: Savindu)
---    FIX: removed the stray CREATE DATABASE/USE statements that would
---    have put this table in a different database. Normalized
---    active_status to lowercase to match the project-wide convention.
--- =====================================================================
 CREATE TABLE facilities (
     facility_id   INT NOT NULL AUTO_INCREMENT,
     facility_name VARCHAR(100) NOT NULL,
@@ -129,14 +83,6 @@ CREATE TABLE property_facilities (
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
 
 
--- =====================================================================
--- 3. BOOKINGS & AVAILABILITY  (module: Thinuga)
---    This file was already the most rigorous of the five — kept almost
---    as-is. Normalized booking_status to lowercase for consistency and
---    removed the plain ENUM in favor of CHECK (matches project
---    convention #3), everything else (cancellation-consistency CHECK,
---    indexes) is unchanged.
--- =====================================================================
 CREATE TABLE bookings (
     booking_id          INT NOT NULL AUTO_INCREMENT,
     guest_id            INT NOT NULL,
@@ -192,17 +138,6 @@ CREATE TABLE property_unavailable_dates (
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
 
 
--- =====================================================================
--- 4. INVOICES & REVIEWS  (module: Kajani)
---    FIX #1: invoices.booking_id referenced the non-existent table
---    `booking` (singular) — corrected to `bookings`.
---    FIX #2: added UNIQUE(booking_id) on invoices (one invoice per
---    booking) and on reviews (one review per booking) — their own
---    seed data had already inserted two reviews for the same booking,
---    which this constraint now prevents.
---    FIX #3: added the missing rating CHECK (1–5), an explicit
---    price/amount sanity CHECK, and normalized visibility_status.
--- =====================================================================
 CREATE TABLE invoices (
     invoice_id        INT AUTO_INCREMENT PRIMARY KEY,
     booking_id        INT NOT NULL UNIQUE,
@@ -240,13 +175,6 @@ CREATE TABLE reviews (
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
 
 
--- =====================================================================
--- 5. COMPLAINTS & REPORTS  (module: Dinethi)
---    FIX: statuses normalized to lowercase, made CHECK-enforced
---    (previously plain VARCHAR with no constraint at all). Added an
---    all-or-nothing resolution CHECK on complaints, mirroring the
---    cancellation-consistency pattern already used in bookings.
--- =====================================================================
 CREATE TABLE complaints (
     complaint_id        INT AUTO_INCREMENT PRIMARY KEY,
     submitted_by        INT NOT NULL,
@@ -288,12 +216,7 @@ CREATE TABLE reports (
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
 
 
--- =====================================================================
--- 6. TRIGGERS
---    Cross-table business rules a CHECK/FK cannot express. These were
---    explicitly deferred by the team plan until integration — this is
---    that integration.
--- =====================================================================
+
 DELIMITER $$
 
 -- 6.1 A property's host_id must actually belong to a 'host' user
@@ -428,12 +351,6 @@ END$$
 DELIMITER ;
 
 
--- =====================================================================
--- 7. SCHEDULED EVENT — derive 'completed' status automatically
---    Requires: SET GLOBAL event_scheduler = ON;  (run once, needs
---    SUPER/SYSTEM_VARIABLES_ADMIN privilege — not included here since
---    it's a server setting, not part of the schema)
--- =====================================================================
 DELIMITER $$
 CREATE EVENT IF NOT EXISTS ev_complete_past_bookings
 ON SCHEDULE EVERY 1 DAY
@@ -447,9 +364,8 @@ END$$
 DELIMITER ;
 
 
--- =====================================================================
 -- 8. VIEWS
--- =====================================================================
+
 CREATE VIEW v_active_properties AS
 SELECT p.property_id, p.property_name, p.location, p.price_per_night,
        p.maximum_guests, u.name AS host_name, u.phone_number AS host_contact
@@ -470,16 +386,6 @@ SELECT r.review_id, r.property_id, r.rating, r.comment, r.host_response, r.revie
 FROM reviews r
 WHERE r.visibility_status = 'visible';
 
-
--- =====================================================================
--- 9. SEED DATA
---    Merged from all five modules. Fixed to reference each other
---    correctly, de-duplicated (the original review insert for
---    booking_id=1 appeared twice), and cast to the lowercase status
---    convention throughout. Two bookings are seeded as already
---    'completed' (past dates) specifically so the review examples
---    below satisfy trg_reviews_before_insert.
--- =====================================================================
 
 -- 9.1 Users
 INSERT INTO users (name, email, password, phone_number, nic_number, nationality, role, account_status) VALUES
@@ -571,10 +477,8 @@ INSERT INTO reports (reported_by, reported_item_type, reported_item_id, reason, 
 (4, 'review',   1, 'Guest review contains offensive language.',                '2026-08-14 08:45:00', 'reviewed');
 
 
--- =====================================================================
--- 10. FUNCTIONAL QUERIES (user-story reference — kept from module
---     files, corrected where they referenced wrong column names)
--- =====================================================================
+
+-- 10. FUNCTIONAL QUERIES (user-story reference)
 
 -- US03: Search active homestays by location
 SELECT p.property_id, p.property_name, p.location, p.price_per_night, p.maximum_guests,
@@ -612,8 +516,6 @@ JOIN users u ON r.reported_by = u.user_id
 WHERE r.reported_item_type = 'review' AND r.report_status = 'pending';
 
 -- US28: Admin view of all property listings with corrected owner-contact
--- join (original file joined on u.phoneNumber / u.userId, which do not
--- exist in this schema — fixed to phone_number / user_id)
 SELECT p.property_id, p.property_name, p.location, p.price_per_night, p.maximum_guests,
        p.active_status, u.name AS host_name, u.phone_number AS host_contact
 FROM properties p
