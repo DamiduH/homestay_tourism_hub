@@ -1,0 +1,3 @@
+db.url=jdbc:mysql://localhost:3306/homestay_tourism_hub
+db.user=root
+db.password=CHANGE_ME

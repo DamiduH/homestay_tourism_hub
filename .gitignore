@@ -1,0 +1,6 @@
+target/
+db.properties
+*.class
+.idea/
+.vscode/
+nbproject/private/
