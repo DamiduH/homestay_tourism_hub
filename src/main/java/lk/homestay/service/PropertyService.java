@@ -7,6 +7,7 @@ import lk.homestay.dao.impl.MySqlPropertyDAO;
 import lk.homestay.model.Booking;
 import lk.homestay.model.Facility;
 import lk.homestay.model.Property;
+import lk.homestay.model.UnavailablePeriod;
 import lk.homestay.model.enums.PropertyStatus;
 import lk.homestay.model.enums.Role;
 import lk.homestay.util.Session;
@@ -14,6 +15,7 @@ import lk.homestay.util.ValidationException;
 import lk.homestay.util.Validator;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -137,6 +139,64 @@ public class PropertyService {
         Property existing = requireOwnProperty(propertyId);
         validatePrice(price);
         propertyDAO.updatePrice(existing.getPropertyId(), price);
+    }
+
+    public int blockDates(int propertyId, LocalDate start, LocalDate end, String reason)
+            throws ValidationException {
+        Session.requireRole(Role.HOST);
+        Property existing = requireOwnProperty(propertyId);
+
+        if (start == null || end == null) {
+            throw new ValidationException("Please enter both dates.");
+        }
+        if (!end.isAfter(start)) {
+            throw new ValidationException("End date must be after start date.");
+        }
+        if (start.isBefore(LocalDate.now())) {
+            throw new ValidationException("Blocked dates cannot start in the past.");
+        }
+        if (Validator.exceedsLength(reason, 255)) {
+            throw new ValidationException("Reason must be 255 characters or fewer.");
+        }
+        if (bookingDAO != null && bookingDAO.hasOverlap(existing.getPropertyId(), start, end)) {
+            throw new ValidationException("These dates overlap a confirmed booking.");
+        }
+
+        List<UnavailablePeriod> existingPeriods = propertyDAO.findUnavailablePeriods(existing.getPropertyId());
+        if (existingPeriods != null) {
+            for (UnavailablePeriod period : existingPeriods) {
+                if (period != null
+                        && start.equals(period.getStartDate())
+                        && end.equals(period.getEndDate())) {
+                    throw new ValidationException("These dates are already blocked.");
+                }
+            }
+        }
+
+        UnavailablePeriod period = new UnavailablePeriod();
+        period.setPropertyId(existing.getPropertyId());
+        period.setStartDate(start);
+        period.setEndDate(end);
+        period.setReason(reason);
+
+        return propertyDAO.addUnavailablePeriod(period);
+    }
+
+    public void unblockDates(int unavailableId) throws ValidationException {
+        Session.requireRole(Role.HOST);
+
+        UnavailablePeriod period = propertyDAO.findUnavailablePeriodById(unavailableId);
+        if (period == null) {
+            throw new ValidationException("Blocked period not found.");
+        }
+
+        requireOwnProperty(period.getPropertyId());
+        propertyDAO.deleteUnavailablePeriod(unavailableId);
+    }
+
+    public List<UnavailablePeriod> getBlockedPeriods(int propertyId) {
+        List<UnavailablePeriod> periods = propertyDAO.findUnavailablePeriods(propertyId);
+        return periods != null ? periods : new ArrayList<>();
     }
 
     public List<Facility> getAllFacilities() {
