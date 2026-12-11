@@ -203,6 +203,26 @@ public class PropertyService {
         propertyDAO.updateStatus(existing.getPropertyId(), PropertyStatus.INACTIVE);
     }
 
+    public List<Property> searchByLocation(String text) {
+        String query = text != null ? text.trim() : "";
+        List<Property> results = propertyDAO.searchActiveByLocation(query);
+        return results != null ? results : new ArrayList<>();
+    }
+
+    public Property getPropertyDetails(int id) throws ValidationException {
+        Property property = propertyDAO.findById(id);
+        if (property == null) {
+            throw new ValidationException("Property not found.");
+        }
+        if (property.getActiveStatus() != PropertyStatus.ACTIVE) {
+            boolean isOwner = Session.getCurrentUser() != null && Session.currentUserId() == property.getHostId();
+            if (!isOwner) {
+                throw new ValidationException("This property is not available.");
+            }
+        }
+        return property;
+    }
+
     public List<UnavailablePeriod> getBlockedPeriods(int propertyId) {
         List<UnavailablePeriod> periods = propertyDAO.findUnavailablePeriods(propertyId);
         return periods != null ? periods : new ArrayList<>();
