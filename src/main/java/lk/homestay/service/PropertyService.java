@@ -132,6 +132,13 @@ public class PropertyService {
         }
     }
 
+    public void setPrice(int propertyId, BigDecimal price) throws ValidationException {
+        Session.requireRole(Role.HOST);
+        Property existing = requireOwnProperty(propertyId);
+        validatePrice(price);
+        propertyDAO.updatePrice(existing.getPropertyId(), price);
+    }
+
     public List<Facility> getAllFacilities() {
         List<Facility> facilities = propertyDAO.findAllFacilities();
         return facilities != null ? facilities : new ArrayList<>();
