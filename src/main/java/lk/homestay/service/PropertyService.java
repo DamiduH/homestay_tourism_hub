@@ -194,6 +194,15 @@ public class PropertyService {
         propertyDAO.deleteUnavailablePeriod(unavailableId);
     }
 
+    public void deactivateProperty(int propertyId) throws ValidationException {
+        Session.requireRole(Role.HOST);
+        Property existing = requireOwnProperty(propertyId);
+        if (existing.getActiveStatus() == PropertyStatus.INACTIVE) {
+            throw new ValidationException("This property is already inactive.");
+        }
+        propertyDAO.updateStatus(existing.getPropertyId(), PropertyStatus.INACTIVE);
+    }
+
     public List<UnavailablePeriod> getBlockedPeriods(int propertyId) {
         List<UnavailablePeriod> periods = propertyDAO.findUnavailablePeriods(propertyId);
         return periods != null ? periods : new ArrayList<>();
