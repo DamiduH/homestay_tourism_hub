@@ -1,0 +1,205 @@
+package lk.homestay.service;
+
+import lk.homestay.dao.BookingDAO;
+import lk.homestay.dao.PropertyDAO;
+import lk.homestay.dao.UserDAO;
+import lk.homestay.dao.impl.MySqlPropertyDAO;
+import lk.homestay.model.Booking;
+import lk.homestay.model.Facility;
+import lk.homestay.model.Property;
+import lk.homestay.model.enums.PropertyStatus;
+import lk.homestay.model.enums.Role;
+import lk.homestay.util.Session;
+import lk.homestay.util.ValidationException;
+import lk.homestay.util.Validator;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+public class PropertyService {
+    public static final BigDecimal MAX_PRICE = new BigDecimal("99999999.99");
+
+    private final PropertyDAO propertyDAO;
+    private final BookingDAO bookingDAO;
+    private final UserDAO userDAO;
+
+    public PropertyService() {
+        this(new MySqlPropertyDAO(), null, null);
+    }
+
+    public PropertyService(PropertyDAO propertyDAO, BookingDAO bookingDAO, UserDAO userDAO) {
+        this.propertyDAO = propertyDAO != null ? propertyDAO : new MySqlPropertyDAO();
+        this.bookingDAO = bookingDAO;
+        this.userDAO = userDAO;
+    }
+
+    public int addProperty(Property p, List<Integer> facilityIds, List<String> photoUrls)
+            throws ValidationException {
+        Session.requireRole(Role.HOST);
+
+        if (p == null) {
+            throw new ValidationException("Property name and location are required.");
+        }
+
+        validateRequiredAndLengths(
+                p.getPropertyName(),
+                p.getLocation(),
+                p.getContactInformation()
+        );
+        validatePrice(p.getPricePerNight());
+        validateMinimumGuests(p.getMaximumGuests());
+        validatePhotoUrls(photoUrls);
+
+        p.setHostId(Session.currentUserId());
+        p.setActiveStatus(PropertyStatus.ACTIVE);
+
+        int newPropertyId = propertyDAO.insert(p);
+        p.setPropertyId(newPropertyId);
+
+        List<Integer> safeFacilityIds = facilityIds != null ? facilityIds : Collections.emptyList();
+        propertyDAO.setFacilities(newPropertyId, safeFacilityIds);
+
+        if (photoUrls != null) {
+            for (int i = 0; i < photoUrls.size(); i++) {
+                String url = photoUrls.get(i);
+                boolean isCover = (i == 0);
+                propertyDAO.addPhoto(newPropertyId, url, isCover);
+            }
+        }
+
+        return newPropertyId;
+    }
+
+    public void updateProperty(Property p, List<Integer> facilityIds) throws ValidationException {
+        Session.requireRole(Role.HOST);
+
+        if (p == null) {
+            throw new ValidationException("Property not found.");
+        }
+
+        Property existing = requireOwnProperty(p.getPropertyId());
+
+        validateRequiredAndLengths(
+                p.getPropertyName(),
+                p.getLocation(),
+                p.getContactInformation()
+        );
+        validateMinimumGuests(p.getMaximumGuests());
+
+        if (bookingDAO != null) {
+            List<Booking> confirmedBookings = bookingDAO.findConfirmedByProperty(existing.getPropertyId());
+            if (confirmedBookings != null && !confirmedBookings.isEmpty()) {
+                int maxBookedGuests = 0;
+                for (Booking booking : confirmedBookings) {
+                    if (booking != null && booking.getNumberOfGuests() > maxBookedGuests) {
+                        maxBookedGuests = booking.getNumberOfGuests();
+                    }
+                }
+                if (p.getMaximumGuests() < maxBookedGuests) {
+                    throw new ValidationException(
+                            "Maximum guests cannot be lower than an existing confirmed booking ("
+                                    + maxBookedGuests + " guests)."
+                    );
+                }
+            }
+        }
+
+        // Preserve existing host, status, and price during property update (price changes via setPrice).
+        p.setHostId(existing.getHostId());
+        p.setActiveStatus(existing.getActiveStatus());
+        p.setPricePerNight(existing.getPricePerNight());
+
+        propertyDAO.update(p);
+
+        List<Integer> safeFacilityIds = facilityIds != null ? facilityIds : Collections.emptyList();
+        propertyDAO.setFacilities(existing.getPropertyId(), safeFacilityIds);
+    }
+
+    public int addPhoto(int propertyId, String photoUrl, boolean cover) throws ValidationException {
+        Session.requireRole(Role.HOST);
+        Property existing = requireOwnProperty(propertyId);
+        validateSinglePhotoUrl(photoUrl);
+        return propertyDAO.addPhoto(existing.getPropertyId(), photoUrl, cover);
+    }
+
+    public void removePhoto(int propertyId, int photoId) throws ValidationException {
+        Session.requireRole(Role.HOST);
+        Property existing = requireOwnProperty(propertyId);
+        if (existing.getPropertyId() > 0) {
+            propertyDAO.deletePhoto(photoId);
+        }
+    }
+
+    public List<Facility> getAllFacilities() {
+        List<Facility> facilities = propertyDAO.findAllFacilities();
+        return facilities != null ? facilities : new ArrayList<>();
+    }
+
+    public List<Property> getMyProperties() throws ValidationException {
+        Session.requireRole(Role.HOST);
+        List<Property> properties = propertyDAO.findByHost(Session.currentUserId());
+        return properties != null ? properties : new ArrayList<>();
+    }
+
+    private Property requireOwnProperty(int propertyId) throws ValidationException {
+        Property property = propertyDAO.findById(propertyId);
+        if (property == null) {
+            throw new ValidationException("Property not found.");
+        }
+        if (property.getHostId() != Session.currentUserId()) {
+            throw new ValidationException("You can only manage your own properties.");
+        }
+        return property;
+    }
+
+    private void validateRequiredAndLengths(String propertyName, String location, String contactInformation)
+            throws ValidationException {
+        if (Validator.isBlank(propertyName) || Validator.isBlank(location)) {
+            throw new ValidationException("Property name and location are required.");
+        }
+        if (Validator.isBlank(contactInformation)) {
+            throw new ValidationException("Contact information is required.");
+        }
+        if (Validator.exceedsLength(propertyName, 150)) {
+            throw new ValidationException("Property name must be 150 characters or fewer.");
+        }
+        if (Validator.exceedsLength(location, 255)) {
+            throw new ValidationException("Location must be 255 characters or fewer.");
+        }
+        if (Validator.exceedsLength(contactInformation, 100)) {
+            throw new ValidationException("Contact information must be 100 characters or fewer.");
+        }
+    }
+
+    private void validatePrice(BigDecimal price) throws ValidationException {
+        if (price == null || price.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new ValidationException("Price must be greater than zero.");
+        }
+        if (price.compareTo(MAX_PRICE) > 0) {
+            throw new ValidationException("Price is too large.");
+        }
+    }
+
+    private void validateMinimumGuests(int maximumGuests) throws ValidationException {
+        if (maximumGuests < 1) {
+            throw new ValidationException("Maximum guests must be at least 1.");
+        }
+    }
+
+    private void validatePhotoUrls(List<String> photoUrls) throws ValidationException {
+        if (photoUrls == null) {
+            return;
+        }
+        for (String url : photoUrls) {
+            validateSinglePhotoUrl(url);
+        }
+    }
+
+    private void validateSinglePhotoUrl(String photoUrl) throws ValidationException {
+        if (Validator.exceedsLength(photoUrl, 255)) {
+            throw new ValidationException("Photo path must be 255 characters or fewer.");
+        }
+    }
+}
