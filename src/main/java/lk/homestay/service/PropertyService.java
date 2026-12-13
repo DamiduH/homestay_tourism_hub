@@ -4,9 +4,13 @@ import lk.homestay.dao.BookingDAO;
 import lk.homestay.dao.PropertyDAO;
 import lk.homestay.dao.UserDAO;
 import lk.homestay.dao.impl.MySqlPropertyDAO;
+import lk.homestay.dao.impl.MySqlUserDAO;
 import lk.homestay.model.Booking;
 import lk.homestay.model.Facility;
 import lk.homestay.model.Property;
+import lk.homestay.model.PropertyPhoto;
+import lk.homestay.model.User;
+import lk.homestay.model.enums.AccountStatus;
 import lk.homestay.model.UnavailablePeriod;
 import lk.homestay.model.enums.PropertyStatus;
 import lk.homestay.model.enums.Role;
@@ -27,14 +31,20 @@ public class PropertyService {
     private final BookingDAO bookingDAO;
     private final UserDAO userDAO;
 
+    /**
+     * Default wiring for the app. BookingDAO is null until Member 1's MySqlBookingDAO is merged;
+     * then pass new MySqlBookingDAO() here so the two booking rules below are enforced
+     * (max guests vs confirmed bookings, and blocking dates that overlap a booking).
+     * The database trigger trg_unavailable_before_insert still refuses overlapping blocks meanwhile.
+     */
     public PropertyService() {
-        this(new MySqlPropertyDAO(), null, null);
+        this(new MySqlPropertyDAO(), null, new MySqlUserDAO());
     }
 
     public PropertyService(PropertyDAO propertyDAO, BookingDAO bookingDAO, UserDAO userDAO) {
         this.propertyDAO = propertyDAO != null ? propertyDAO : new MySqlPropertyDAO();
         this.bookingDAO = bookingDAO;
-        this.userDAO = userDAO;
+        this.userDAO = userDAO != null ? userDAO : new MySqlUserDAO();
     }
 
     public int addProperty(Property p, List<Integer> facilityIds, List<String> photoUrls)
@@ -129,9 +139,19 @@ public class PropertyService {
     public void removePhoto(int propertyId, int photoId) throws ValidationException {
         Session.requireRole(Role.HOST);
         Property existing = requireOwnProperty(propertyId);
-        if (existing.getPropertyId() > 0) {
-            propertyDAO.deletePhoto(photoId);
+        boolean belongsToProperty = false;
+        if (existing.getPhotos() != null) {
+            for (PropertyPhoto photo : existing.getPhotos()) {
+                if (photo != null && photo.getPhotoId() == photoId) {
+                    belongsToProperty = true;
+                    break;
+                }
+            }
         }
+        if (!belongsToProperty) {
+            throw new ValidationException("Photo not found.");
+        }
+        propertyDAO.deletePhoto(photoId);
     }
 
     public void setPrice(int propertyId, BigDecimal price) throws ValidationException {
@@ -203,22 +223,31 @@ public class PropertyService {
         propertyDAO.updateStatus(existing.getPropertyId(), PropertyStatus.INACTIVE);
     }
 
-    public List<Property> searchByLocation(String text) {
-        String query = text != null ? text.trim() : "";
-        List<Property> results = propertyDAO.searchActiveByLocation(query);
+    public List<Property> searchByLocation(String text) throws ValidationException {
+        Session.requireRole(Role.GUEST);
+        if (Validator.isBlank(text)) {
+            throw new ValidationException("Please enter a location to search.");
+        }
+        List<Property> results = propertyDAO.searchActiveByLocation(text.trim());
         return results != null ? results : new ArrayList<>();
     }
 
     public Property getPropertyDetails(int id) throws ValidationException {
         Property property = propertyDAO.findById(id);
         if (property == null) {
-            throw new ValidationException("Property not found.");
+            throw new ValidationException("This property is not available.");
+        }
+        // The owning host may still open their own listing (edit and availability dialogs).
+        boolean isOwner = Session.getCurrentUser() != null && Session.currentUserId() == property.getHostId();
+        if (isOwner) {
+            return property;
         }
         if (property.getActiveStatus() != PropertyStatus.ACTIVE) {
-            boolean isOwner = Session.getCurrentUser() != null && Session.currentUserId() == property.getHostId();
-            if (!isOwner) {
-                throw new ValidationException("This property is not available.");
-            }
+            throw new ValidationException("This property is not available.");
+        }
+        User host = userDAO.findById(property.getHostId());
+        if (host == null || host.getAccountStatus() != AccountStatus.ACTIVE) {
+            throw new ValidationException("This property is not available.");
         }
         return property;
     }
