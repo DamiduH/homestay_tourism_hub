@@ -1,33 +1,40 @@
 package lk.homestay.ui;
 
+import lk.homestay.dao.impl.MySqlPropertyDAO;
 import lk.homestay.model.User;
 import lk.homestay.model.enums.Role;
+import lk.homestay.service.AuthService;
+import lk.homestay.service.ComplaintService;
+import lk.homestay.service.ReviewService;
+import lk.homestay.ui.auth.ProfilePanel;
+import lk.homestay.ui.feedback.HostReviewsPanel;
+import lk.homestay.ui.feedback.MyComplaintsPanel;
+import lk.homestay.ui.host.HostBookingsPanel;
+import lk.homestay.ui.host.MyPropertiesPanel;
 import lk.homestay.util.Session;
 import lk.homestay.util.ValidationException;
 
 import javax.swing.BorderFactory;
-import javax.swing.Box;
-import javax.swing.BoxLayout;
 import javax.swing.JButton;
-import javax.swing.JComponent;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JTabbedPane;
 import java.awt.BorderLayout;
-import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Method;
 
 public class HostHomeFrame extends JFrame {
     private static final int FRAME_WIDTH = 1000;
     private static final int FRAME_HEIGHT = 700;
 
     private final JTabbedPane tabbedPane;
-    private final Component[] tabComponents;
+    private final MyPropertiesPanel myPropertiesPanel;
+    private final HostBookingsPanel hostBookingsPanel;
+    private final HostReviewsPanel hostReviewsPanel;
+    private final MyComplaintsPanel myComplaintsPanel;
+    private final ProfilePanel profilePanel;
 
     public HostHomeFrame() throws ValidationException {
         Session.requireRole(Role.HOST);
@@ -47,19 +54,17 @@ public class HostHomeFrame extends JFrame {
         add(buildTopBar(hostName), BorderLayout.NORTH);
 
         tabbedPane = new JTabbedPane();
-        tabComponents = new Component[5];
+        myPropertiesPanel = new MyPropertiesPanel();
+        hostBookingsPanel = new HostBookingsPanel();
+        hostReviewsPanel = new HostReviewsPanel(new ReviewService(null, new MySqlPropertyDAO()));
+        myComplaintsPanel = new MyComplaintsPanel(new ComplaintService());
+        profilePanel = new ProfilePanel();
 
-        tabComponents[0] = createPanelSafely("lk.homestay.ui.host.MyPropertiesPanel");
-        tabComponents[1] = createPanelSafely("lk.homestay.ui.host.HostBookingsPanel");
-        tabComponents[2] = createPanelSafely("lk.homestay.ui.feedback.HostReviewsPanel");
-        tabComponents[3] = createPanelSafely("lk.homestay.ui.feedback.MyComplaintsPanel");
-        tabComponents[4] = createPanelSafely("lk.homestay.ui.auth.ProfilePanel");
-
-        tabbedPane.addTab("My Properties", tabComponents[0]);
-        tabbedPane.addTab("Bookings", tabComponents[1]);
-        tabbedPane.addTab("Reviews", tabComponents[2]);
-        tabbedPane.addTab("Complaints", tabComponents[3]);
-        tabbedPane.addTab("Profile", tabComponents[4]);
+        tabbedPane.addTab("My Properties", myPropertiesPanel);
+        tabbedPane.addTab("Bookings", hostBookingsPanel);
+        tabbedPane.addTab("Reviews", hostReviewsPanel);
+        tabbedPane.addTab("Complaints", myComplaintsPanel);
+        tabbedPane.addTab("Profile", profilePanel);
 
         tabbedPane.addChangeListener(e -> refreshSelectedTab());
         add(tabbedPane, BorderLayout.CENTER);
@@ -86,100 +91,30 @@ public class HostHomeFrame extends JFrame {
 
     private void handleLogout() {
         try {
-            logoutSafely();
-            openLoginFrameSafely();
+            new AuthService().logout();
+            new LoginFrame().setVisible(true);
             dispose();
         } catch (Exception ex) {
             UiUtil.handle(this, ex);
         }
     }
 
-    private void logoutSafely() throws Exception {
-        try {
-            Class<?> authClass = Class.forName("lk.homestay.service.AuthService");
-            Method logoutMethod = authClass.getMethod("logout");
-            logoutMethod.invoke(null);
-        } catch (ClassNotFoundException | NoSuchMethodException ex) {
-            Session.logout();
-        } catch (java.lang.reflect.InvocationTargetException ex) {
-            Throwable cause = ex.getCause();
-            if (cause instanceof Exception exc) {
-                throw exc;
-            }
-            throw new Exception(cause);
-        }
-    }
-
-    private void openLoginFrameSafely() {
-        try {
-            Class<?> loginClass = Class.forName("lk.homestay.ui.LoginFrame");
-            Constructor<?> ctor = loginClass.getConstructor();
-            Object frameObj = ctor.newInstance();
-            if (frameObj instanceof JFrame loginFrame) {
-                loginFrame.setVisible(true);
-            }
-        } catch (ClassNotFoundException | NoSuchMethodException ignored) {
-            // LoginFrame will be present once Member 2's UI is merged.
-        } catch (Exception ex) {
-            UiUtil.handle(this, ex);
-        }
-    }
-
-    private Component createPanelSafely(String className) {
-        try {
-            Class<?> panelClass = Class.forName(className);
-            Constructor<?> ctor = panelClass.getConstructor();
-            Object instance = ctor.newInstance();
-            if (instance instanceof Component component) {
-                return component;
-            }
-        } catch (Exception ignored) {
-            // Other members' panels or upcoming host panels may not be compiled yet.
-        }
-        return createPlaceholderPanel(className);
-    }
-
-    private JPanel createPlaceholderPanel(String className) {
-        JPanel panel = new JPanel();
-        panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
-        panel.setBorder(BorderFactory.createEmptyBorder(24, 24, 24, 24));
-        JLabel label = new JLabel("Pending panel: " + className);
-        label.setAlignmentX(Component.LEFT_ALIGNMENT);
-        panel.add(label);
-        panel.add(Box.createVerticalStrut(8));
-        JComponent hint = new JLabel("This tab will refresh automatically once the panel class is present.");
-        hint.setAlignmentX(Component.LEFT_ALIGNMENT);
-        panel.add(hint);
-        return panel;
-    }
-
     private void refreshSelectedTab() {
-        int index = tabbedPane.getSelectedIndex();
-        if (index >= 0) {
-            refreshTabAt(index);
-        }
+        refreshTabAt(tabbedPane.getSelectedIndex());
     }
 
     private void refreshTabAt(int index) {
-        if (index < 0 || index >= tabComponents.length) {
-            return;
-        }
-        Component comp = tabComponents[index];
-        if (comp == null) {
-            return;
-        }
         try {
-            Method refreshMethod = comp.getClass().getMethod("refresh");
-            refreshMethod.invoke(comp);
-        } catch (NoSuchMethodException ignored) {
-            // Placeholder or panel without refresh() yet.
-        } catch (Exception ex) {
-            Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
-            if (cause instanceof Exception exc) {
-                UiUtil.handle(this, exc);
-            } else {
-                UiUtil.handle(this, new RuntimeException(cause));
+            switch (index) {
+                case 0 -> myPropertiesPanel.refresh();
+                case 1 -> hostBookingsPanel.refresh();
+                case 2 -> hostReviewsPanel.refresh();
+                case 3 -> myComplaintsPanel.refresh();
+                case 4 -> profilePanel.refresh();
+                default -> { }
             }
+        } catch (Exception ex) {
+            UiUtil.handle(this, ex);
         }
     }
 

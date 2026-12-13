@@ -21,8 +21,6 @@ import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.FlowLayout;
 import java.awt.Window;
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Method;
 import java.math.BigDecimal;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
@@ -199,9 +197,7 @@ public class MyPropertiesPanel extends JPanel {
     private void handleAddProperty() {
         try {
             Window owner = SwingUtilities.getWindowAncestor(this);
-            openDialogSafely("lk.homestay.ui.host.PropertyFormDialog",
-                    new Class<?>[]{Window.class},
-                    new Object[]{owner});
+            new PropertyFormDialog(owner).setVisible(true);
             refresh();
         } catch (Exception ex) {
             UiUtil.handle(this, ex);
@@ -215,9 +211,7 @@ public class MyPropertiesPanel extends JPanel {
         }
         try {
             Window owner = SwingUtilities.getWindowAncestor(this);
-            openDialogSafely("lk.homestay.ui.host.PropertyFormDialog",
-                    new Class<?>[]{Window.class, int.class},
-                    new Object[]{owner, selected.getPropertyId()});
+            new PropertyFormDialog(owner, selected.getPropertyId()).setVisible(true);
             refresh();
         } catch (Exception ex) {
             UiUtil.handle(this, ex);
@@ -264,9 +258,7 @@ public class MyPropertiesPanel extends JPanel {
         }
         try {
             Window owner = SwingUtilities.getWindowAncestor(this);
-            openDialogSafely("lk.homestay.ui.host.AvailabilityDialog",
-                    new Class<?>[]{Window.class, int.class},
-                    new Object[]{owner, selected.getPropertyId()});
+            new AvailabilityDialog(owner, selected.getPropertyId()).setVisible(true);
             refresh();
         } catch (Exception ex) {
             UiUtil.handle(this, ex);
@@ -289,30 +281,6 @@ public class MyPropertiesPanel extends JPanel {
             refresh();
         } catch (Exception ex) {
             UiUtil.handle(this, ex);
-        }
-    }
-
-    private void openDialogSafely(String className, Class<?>[] paramTypes, Object[] args) throws Exception {
-        try {
-            Class<?> dialogClass = Class.forName(className);
-            Constructor<?> ctor = dialogClass.getConstructor(paramTypes);
-            Object dialogObj = ctor.newInstance(args);
-            try {
-                Method setVisibleMethod = dialogClass.getMethod("setVisible", boolean.class);
-                setVisibleMethod.invoke(dialogObj, true);
-            } catch (NoSuchMethodException ignored) {
-                if (dialogObj instanceof Component comp) {
-                    comp.setVisible(true);
-                }
-            }
-        } catch (ClassNotFoundException | NoSuchMethodException ex) {
-            UiUtil.showInfo(this, className + " is not yet implemented.");
-        } catch (java.lang.reflect.InvocationTargetException ex) {
-            Throwable cause = ex.getCause();
-            if (cause instanceof Exception exc) {
-                throw exc;
-            }
-            throw new Exception(cause);
         }
     }
 
