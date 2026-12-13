@@ -48,7 +48,7 @@ public class ReviewService {
             if (booking.getGuestId() != Session.currentUserId()) {
                 return false;
             }
-            if (booking.getStatus() != BookingStatus.COMPLETED) {
+            if (booking.getBookingStatus() != BookingStatus.COMPLETED) {
                 return false;
             }
             return !reviewDAO.existsForBooking(bookingId);
@@ -78,7 +78,7 @@ public class ReviewService {
         if (booking.getGuestId() != Session.currentUserId()) {
             throw new ValidationException("You can only review your own bookings.");
         }
-        if (booking.getStatus() != BookingStatus.COMPLETED) {
+        if (booking.getBookingStatus() != BookingStatus.COMPLETED) {
             throw new ValidationException("You can only review a stay after it is completed.");
         }
         if (reviewDAO.existsForBooking(bookingId)) {
