@@ -1,8 +1,8 @@
 package lk.homestay.ui.host;
 
 import lk.homestay.model.Booking;
+import lk.homestay.service.BookingService;
 import lk.homestay.ui.UiUtil;
-import lk.homestay.util.ValidationException;
 
 import javax.swing.BorderFactory;
 import javax.swing.ButtonGroup;
@@ -18,17 +18,17 @@ import javax.swing.table.DefaultTableModel;
 import javax.swing.table.TableColumnModel;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
-import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
  * Host bookings (US16, US17, US19): Upcoming and Completed lists, and cancel with a reason.
- * All booking rules live in Member 1's BookingService; this panel only calls it.
+ * All booking rules live in BookingService; this panel only calls it.
  */
 public class HostBookingsPanel extends JPanel {
     private static final int COL_ID = 0;
 
+    private final BookingService bookingService = new BookingService();
     private final JToggleButton upcomingToggle = new JToggleButton("Upcoming", true);
     private final JToggleButton completedToggle = new JToggleButton("Completed");
     private final JButton cancelButton = new JButton("Cancel booking");
@@ -86,15 +86,10 @@ public class HostBookingsPanel extends JPanel {
         cancelButton.setEnabled(upcoming);
         tableModel.setRowCount(0);
         currentBookings = new ArrayList<>();
-        if (!BookingServiceBridge.isAvailable()) {
-            emptyStateLabel.setText("Bookings will appear here once BookingService is merged.");
-            cancelButton.setEnabled(false);
-            return;
-        }
         try {
             List<Booking> list = upcoming
-                    ? BookingServiceBridge.getHostUpcomingBookings()
-                    : BookingServiceBridge.getHostCompletedBookings();
+                    ? bookingService.getHostUpcomingBookings()
+                    : bookingService.getHostCompletedBookings();
             if (list != null) {
                 currentBookings = list;
             }
@@ -142,63 +137,11 @@ public class HostBookingsPanel extends JPanel {
             if (reason == null) {
                 return;
             }
-            BookingServiceBridge.cancelAsHost(bookingId, reason);
+            bookingService.cancelAsHost(bookingId, reason);
             UiUtil.showInfo(this, "Booking cancelled.");
             refresh();
         } catch (Exception ex) {
             UiUtil.handle(this, ex);
-        }
-    }
-
-    /**
-     * Temporary link to Member 1's BookingService, which is not merged yet.
-     * Uses the exact method names from master spec 4.5. When BookingService is merged,
-     * replace each method body with a direct call, for example
-     * {@code return new BookingService().getHostUpcomingBookings();}, and delete the reflection helper.
-     */
-    private static final class BookingServiceBridge {
-        private static final String CLASS_NAME = "lk.homestay.service.BookingService";
-
-        static boolean isAvailable() {
-            try {
-                Class.forName(CLASS_NAME);
-                return true;
-            } catch (ClassNotFoundException e) {
-                return false;
-            }
-        }
-
-        @SuppressWarnings("unchecked")
-        static List<Booking> getHostUpcomingBookings() throws Exception {
-            return (List<Booking>) call("getHostUpcomingBookings", new Class<?>[0]);
-        }
-
-        @SuppressWarnings("unchecked")
-        static List<Booking> getHostCompletedBookings() throws Exception {
-            return (List<Booking>) call("getHostCompletedBookings", new Class<?>[0]);
-        }
-
-        static void cancelAsHost(int bookingId, String reason) throws Exception {
-            call("cancelAsHost", new Class<?>[]{int.class, String.class}, bookingId, reason);
-        }
-
-        private static Object call(String method, Class<?>[] types, Object... args) throws Exception {
-            Class<?> serviceClass;
-            try {
-                serviceClass = Class.forName(CLASS_NAME);
-            } catch (ClassNotFoundException e) {
-                throw new ValidationException("Bookings are not available yet (BookingService is not merged).");
-            }
-            try {
-                Object service = serviceClass.getConstructor().newInstance();
-                return serviceClass.getMethod(method, types).invoke(service, args);
-            } catch (InvocationTargetException e) {
-                Throwable cause = e.getCause();
-                if (cause instanceof Exception ex) {
-                    throw ex;
-                }
-                throw e;
-            }
         }
     }
 }

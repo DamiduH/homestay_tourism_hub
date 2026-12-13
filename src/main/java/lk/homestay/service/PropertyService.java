@@ -3,6 +3,7 @@ package lk.homestay.service;
 import lk.homestay.dao.BookingDAO;
 import lk.homestay.dao.PropertyDAO;
 import lk.homestay.dao.UserDAO;
+import lk.homestay.dao.impl.MySqlBookingDAO;
 import lk.homestay.dao.impl.MySqlPropertyDAO;
 import lk.homestay.dao.impl.MySqlUserDAO;
 import lk.homestay.model.Booking;
@@ -31,14 +32,9 @@ public class PropertyService {
     private final BookingDAO bookingDAO;
     private final UserDAO userDAO;
 
-    /**
-     * Default wiring for the app. BookingDAO is null until Member 1's MySqlBookingDAO is merged;
-     * then pass new MySqlBookingDAO() here so the two booking rules below are enforced
-     * (max guests vs confirmed bookings, and blocking dates that overlap a booking).
-     * The database trigger trg_unavailable_before_insert still refuses overlapping blocks meanwhile.
-     */
+    /** Default wiring for the app. */
     public PropertyService() {
-        this(new MySqlPropertyDAO(), null, new MySqlUserDAO());
+        this(new MySqlPropertyDAO(), new MySqlBookingDAO(), new MySqlUserDAO());
     }
 
     public PropertyService(PropertyDAO propertyDAO, BookingDAO bookingDAO, UserDAO userDAO) {
