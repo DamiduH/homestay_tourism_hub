@@ -1,11 +1,14 @@
 package lk.homestay;
 
 import lk.homestay.dao.PropertyDAO;
+import lk.homestay.dao.impl.MySqlBookingDAO;
 import lk.homestay.dao.impl.MySqlPropertyDAO;
+import lk.homestay.model.Booking;
 import lk.homestay.model.Facility;
 import lk.homestay.model.Property;
 import lk.homestay.model.UnavailablePeriod;
 import lk.homestay.service.AuthService;
+import lk.homestay.service.BookingService;
 import lk.homestay.service.PropertyService;
 import lk.homestay.util.ValidationException;
 
@@ -22,8 +25,8 @@ import java.util.stream.Collectors;
  *
  * TC01, TC02 and TC12 are the required service-only tests. The others are the service side of
  * the screen tests, so the rules can be checked without clicking through the UI.
- * TC07, the overlap part of TC10, and TC14 to TC16 and TC18 need Member 1's BookingDAO /
- * BookingService or the UI, and are reported as SKIP until those exist.
+ * TC14 to TC16 check the BookingService calls that HostBookingsPanel makes.
+ * TC18 is a screen check done by hand through DevLauncher, so it is reported as SKIP.
  */
 public class PropertyChecks {
     private static final String PASSWORD = "Test@123";
@@ -31,6 +34,7 @@ public class PropertyChecks {
     private static final PropertyService service = new PropertyService();
     private static final PropertyDAO dao = new MySqlPropertyDAO();
     private static final AuthService auth = new AuthService();
+    private static final BookingService bookings = new BookingService();
 
     private static int passed;
     private static int failed;
@@ -43,18 +47,18 @@ public class PropertyChecks {
         run("M4-TC04", PropertyChecks::tc04);
         run("M4-TC05", PropertyChecks::tc05);
         run("M4-TC06", PropertyChecks::tc06);
-        skip("M4-TC07", "needs Member 1's MySqlBookingDAO passed to PropertyService");
+        run("M4-TC07", PropertyChecks::tc07);
         run("M4-TC08", PropertyChecks::tc08);
         run("M4-TC09", PropertyChecks::tc09);
         run("M4-TC10", PropertyChecks::tc10);
         run("M4-TC11", PropertyChecks::tc11);
         run("M4-TC12", PropertyChecks::tc12);
         run("M4-TC13", PropertyChecks::tc13);
-        skip("M4-TC14", "needs Member 1's BookingService (HostBookingsPanel)");
-        skip("M4-TC15", "needs Member 1's BookingService (cancelAsHost)");
-        skip("M4-TC16", "needs Member 1's BookingService (HostBookingsPanel)");
+        run("M4-TC14", PropertyChecks::tc14);
+        run("M4-TC15", PropertyChecks::tc15);
+        run("M4-TC16", PropertyChecks::tc16);
         run("M4-TC17", PropertyChecks::tc17);
-        skip("M4-TC18", "UI check through DevLauncher (Member 1)");
+        skip("M4-TC18", "screen check, run by hand through DevLauncher");
 
         System.out.printf("%nSummary: %d passed, %d failed, %d skipped%n", passed, failed, skipped);
         if (failed > 0) {
@@ -125,6 +129,15 @@ public class PropertyChecks {
                 "guest should see the new description");
     }
 
+    // Edit property 1's maximum guests to 1 -> refused because booking 5 has 2 guests
+    private static void tc07() throws Exception {
+        login("saman.perera@gmail.com");
+        Property p = dao.findById(1);
+        p.setMaximumGuests(1);
+        expectMessage(() -> service.updateProperty(p, facilityIdsOf(p)),
+                "Maximum guests cannot be lower than an existing confirmed booking (2 guests).");
+    }
+
     // Change property 1's price to 9000 -> guest search shows 9000; booking 5's invoice keeps its old price
     private static void tc08() throws Exception {
         login("saman.perera@gmail.com");
@@ -145,15 +158,16 @@ public class PropertyChecks {
                 "These dates are already blocked.");
     }
 
-    // End before start; start yesterday. (Overlap with booking 5 needs BookingDAO: SKIP part.)
+    // Overlap with booking 5; end before start; start yesterday.
     private static void tc10() throws Exception {
         login("saman.perera@gmail.com");
+        expectMessage(() -> service.blockDates(1, LocalDate.of(2027, 3, 11), LocalDate.of(2027, 3, 12), null),
+                "These dates overlap a confirmed booking.");
         expectMessage(() -> service.blockDates(1, LocalDate.of(2027, 3, 12), LocalDate.of(2027, 3, 11), null),
                 "End date must be after start date.");
         LocalDate yesterday = LocalDate.now().minusDays(1);
         expectMessage(() -> service.blockDates(1, yesterday, yesterday.plusDays(3), null),
                 "Blocked dates cannot start in the past.");
-        System.out.println("  (overlap with booking 5 skipped: needs MySqlBookingDAO)");
     }
 
     // Remove property 1's 2027-04-01 to 2027-04-05 period
@@ -185,6 +199,39 @@ public class PropertyChecks {
         login("nimal.perera@gmail.com");
         check(service.searchByLocation("Galle").isEmpty(), "guest search for Galle should find nothing");
         expectMessage(() -> service.getPropertyDetails(2), "This property is not available.");
+    }
+
+    // Bookings tab as Saman: Upcoming has booking 5 with guest details; Completed has bookings 1 and 2
+    private static void tc14() throws Exception {
+        login("saman.perera@gmail.com");
+        bookings.completePastBookings();
+        List<Booking> upcoming = bookings.getHostUpcomingBookings();
+        check(bookingIds(upcoming).equals(List.of(5)), "upcoming should be [5], got " + bookingIds(upcoming));
+        Booking b = upcoming.get(0);
+        check("Nimal Perera".equals(b.getGuestName()) && "0771234567".equals(b.getGuestPhone()), "guest name and phone");
+        check(LocalDate.of(2027, 3, 10).equals(b.getCheckInDate()) && LocalDate.of(2027, 3, 13).equals(b.getCheckOutDate()),
+                "dates should be 2027-03-10 to 2027-03-13");
+        check(b.getNumberOfGuests() == 2, "2 guests expected");
+        List<Integer> completed = bookingIds(bookings.getHostCompletedBookings());
+        check(completed.equals(List.of(1, 2)), "completed should be [1, 2], got " + completed);
+    }
+
+    // Cancel booking 5 with reason "Maintenance": it leaves Upcoming and the dates are bookable again
+    private static void tc15() throws Exception {
+        login("saman.perera@gmail.com");
+        bookings.cancelAsHost(5, "Maintenance");
+        check(bookings.getHostUpcomingBookings().stream().noneMatch(b -> b.getBookingId() == 5),
+                "booking 5 should leave Upcoming");
+        check(!new MySqlBookingDAO().hasOverlap(1, LocalDate.of(2027, 3, 10), LocalDate.of(2027, 3, 13)),
+                "the dates should be bookable again");
+    }
+
+    // As Iresha: no upcoming bookings; Completed has bookings 3 and 6
+    private static void tc16() throws Exception {
+        login("iresha.silva@gmail.com");
+        check(bookings.getHostUpcomingBookings().isEmpty(), "Iresha should have no upcoming bookings");
+        List<Integer> completed = bookingIds(bookings.getHostCompletedBookings());
+        check(completed.equals(List.of(3, 6)), "completed should be [3, 6], got " + completed);
     }
 
     // As Kavindu (user 7), My Properties -> empty list ("You have no properties yet." in the panel)
@@ -250,6 +297,14 @@ public class PropertyChecks {
         List<Integer> out = new ArrayList<>();
         for (Property p : list) {
             out.add(p.getPropertyId());
+        }
+        return out;
+    }
+
+    private static List<Integer> bookingIds(List<Booking> list) {
+        List<Integer> out = new ArrayList<>();
+        for (Booking b : list) {
+            out.add(b.getBookingId());
         }
         return out;
     }

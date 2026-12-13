@@ -13,8 +13,23 @@
 - sql/03_test_data.sql: passwords Test@123, property 6, bookings 5-6 with invoices, blocked period
 - Tested on MySQL 8.0.46: scripts run clean, 6 properties / 6 bookings / 5 invoices; TC07-TC11 trigger checks pass
 
+## Done: booking and invoice
+- dao/impl/MySqlBookingDAO, MySqlInvoiceDAO
+- service/BookingService: createBooking (booking + invoice in one transaction), cancelAsGuest, cancelAsHost,
+  getBooking, getInvoice, getMyBookingHistory, getHostUpcomingBookings, getHostCompletedBookings,
+  getConfirmedBookings, completePastBookings
+- Main (completes past bookings, then opens LoginFrame), DevLauncher (userId role ClassName)
+- PropertyService() now uses MySqlBookingDAO; HostBookingsPanel calls BookingService directly
+- src/test/java/lk/homestay/BookingChecks.java: M1-TC01 to TC34 pass on MySQL 8 (fresh 01/02/03 reset)
+- PropertyChecks: 17 pass, TC18 is a hand check through DevLauncher
+
+## How to run the checks
+1. Reset the database: run sql/01_schema.sql, 02_fixes.sql, 03_test_data.sql in that order.
+2. mvn test-compile
+3. Run lk.homestay.BookingChecks (or PropertyChecks) from the IDE, with db.properties in the project folder.
+   Reset the database again before each run, because the checks add and cancel bookings.
+
 ## Next
-1. dao/impl/MySqlBookingDAO, MySqlInvoiceDAO
-2. service/BookingService (Member 1 doc sections 9-11, exact messages)
-3. Main, DevLauncher, README.md, TESTS.md, src/test/.../BookingChecks.java
-4. Compile with Maven and run BookingChecks against MySQL
+1. LoginFrame routing to GuestHomeFrame / HostHomeFrame / AdminHomeFrame (Member 2, Phase 3)
+2. README.md and TESTS.md
+3. Gate 3 scenario and the final jar
