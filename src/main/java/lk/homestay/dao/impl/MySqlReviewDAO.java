@@ -21,7 +21,7 @@ public class MySqlReviewDAO implements ReviewDAO {
     private static final String BASE_SELECT =
             "SELECT r.review_id, r.guest_id, r.property_id, r.booking_id, r.rating, " +
             "r.comment, r.host_response, r.review_date, r.visibility_status, " +
-            "u.full_name AS guest_name, p.property_name AS property_name " +
+            "u.name AS guest_name, p.property_name AS property_name " +
             "FROM reviews r " +
             "JOIN users u ON r.guest_id = u.user_id " +
             "JOIN properties p ON r.property_id = p.property_id ";

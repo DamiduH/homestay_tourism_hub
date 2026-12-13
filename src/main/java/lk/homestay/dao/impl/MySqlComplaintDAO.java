@@ -21,7 +21,7 @@ public class MySqlComplaintDAO implements ComplaintDAO {
     private static final String BASE_SELECT =
             "SELECT c.complaint_id, c.submitted_by, c.category, c.description, " +
             "c.submission_date, c.complaint_status, c.resolution_details, c.resolution_date, " +
-            "u.full_name AS submitted_by_name, u.email AS submitted_by_email " +
+            "u.name AS submitted_by_name, u.email AS submitted_by_email " +
             "FROM complaints c " +
             "JOIN users u ON c.submitted_by = u.user_id ";
 

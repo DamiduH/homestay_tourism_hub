@@ -21,7 +21,7 @@ public class MySqlReportDAO implements ReportDAO {
 
     private static final String BASE_SELECT =
             "SELECT rp.report_id, rp.reported_by, rp.reported_item_type, rp.reported_item_id, " +
-            "rp.reason, rp.submission_date, rp.report_status, u.full_name AS reported_by_name " +
+            "rp.reason, rp.submission_date, rp.report_status, u.name AS reported_by_name " +
             "FROM reports rp " +
             "JOIN users u ON rp.reported_by = u.user_id ";
 
