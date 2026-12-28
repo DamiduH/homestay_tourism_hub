@@ -34,6 +34,10 @@
 - LoginFrame opens GuestHomeFrame, HostHomeFrame or AdminHomeFrame by role
 - src/test/java/lk/homestay/AdminChecks.java: M6-TC01 to TC14 at service level (run like BookingChecks)
 
+## Done: README, tests and jar
+- README.md (setup, build, sample accounts, known limits) and TESTS.md (116 cases, Gate 3, jar checks)
+- mvn package builds target/homestay-hub.jar with the MySQL driver inside
+
 ## Next
-1. README.md and TESTS.md
-2. Gate 3 scenario and the final jar
+1. Each member's cases repeated by another member, names recorded at the end of TESTS.md
+2. Run the jar on Windows and on every member's laptop
