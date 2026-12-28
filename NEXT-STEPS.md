@@ -29,7 +29,11 @@
 3. Run lk.homestay.BookingChecks (or PropertyChecks) from the IDE, with db.properties in the project folder.
    Reset the database again before each run, because the checks add and cancel bookings.
 
+## Done: admin and login routing
+- service/AdminService, ui/AdminHomeFrame and its 5 panels in ui/admin (US21 to US30)
+- LoginFrame opens GuestHomeFrame, HostHomeFrame or AdminHomeFrame by role
+- src/test/java/lk/homestay/AdminChecks.java: M6-TC01 to TC14 at service level (run like BookingChecks)
+
 ## Next
-1. LoginFrame routing to GuestHomeFrame / HostHomeFrame / AdminHomeFrame (Member 2, Phase 3)
-2. README.md and TESTS.md
-3. Gate 3 scenario and the final jar
+1. README.md and TESTS.md
+2. Gate 3 scenario and the final jar
