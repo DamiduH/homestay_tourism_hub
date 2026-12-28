@@ -87,13 +87,15 @@ public class MySqlReportDAO implements ReportDAO {
     @Override
     public List<Report> findByStatus(ReportStatus status) {
         String sql = BASE_SELECT +
-                "WHERE rp.report_status = ? " +
+                (status == null ? "" : "WHERE rp.report_status = ? ") +
                 "ORDER BY rp.submission_date DESC, rp.report_id DESC";
         List<Report> list = new ArrayList<>();
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
 
-            ps.setString(1, status.toDb());
+            if (status != null) {
+                ps.setString(1, status.toDb());
+            }
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     list.add(mapRow(rs));

@@ -113,13 +113,15 @@ public class MySqlComplaintDAO implements ComplaintDAO {
     @Override
     public List<Complaint> findByStatus(ComplaintStatus status) {
         String sql = BASE_SELECT +
-                "WHERE c.complaint_status = ? " +
+                (status == null ? "" : "WHERE c.complaint_status = ? ") +
                 "ORDER BY c.submission_date DESC, c.complaint_id DESC";
         List<Complaint> list = new ArrayList<>();
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
 
-            ps.setString(1, status.toDb());
+            if (status != null) {
+                ps.setString(1, status.toDb());
+            }
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     list.add(mapRow(rs));
