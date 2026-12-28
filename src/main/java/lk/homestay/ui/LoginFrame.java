@@ -4,6 +4,7 @@ import lk.homestay.model.User;
 import lk.homestay.service.AuthService;
 import lk.homestay.ui.auth.GuestRegisterDialog;
 import lk.homestay.ui.auth.HostRegisterDialog;
+import lk.homestay.util.ValidationException;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -104,16 +105,14 @@ public class LoginFrame extends JFrame {
         }
     }
 
-    private void routeByRole(User user) {
-        // Phase 1/2 placeholder (Member 2 spec section 12).
-        // Before Phase 3 integration, replace this with:
-        // switch (user.getRole()) {
-        //     case GUEST: new GuestHomeFrame().setVisible(true); break;
-        //     case HOST:  new HostHomeFrame().setVisible(true);  break;
-        //     case ADMIN: new AdminHomeFrame().setVisible(true); break;
-        // }
-        // dispose();
-        UiUtil.showInfo(this, "Logged in as " + user.getRole().toDb());
+    /** Opens the home window for the user's role, then closes the login window. */
+    private void routeByRole(User user) throws ValidationException {
+        JFrame homeFrame = switch (user.getRole()) {
+            case GUEST -> new GuestHomeFrame();
+            case HOST -> new HostHomeFrame();
+            case ADMIN -> new AdminHomeFrame();
+        };
+        homeFrame.setVisible(true);
         dispose();
     }
 
