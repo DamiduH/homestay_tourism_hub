@@ -166,13 +166,17 @@ public class AdminReportsPanel extends JPanel {
         }
         try {
             Property property = adminService.getListingDetails(report.getReportedItemId());
-            if (!UiUtil.confirm(this, "Remove " + property.getPropertyName() + "? Guests will no longer see it.")) {
+            int confirmed = adminService.countConfirmedBookings(property.getPropertyId());
+            String warning = confirmed > 0
+                    ? "\nWarning: this listing has " + confirmed + " confirmed booking(s)."
+                    : "";
+            if (!UiUtil.confirm(this, "Remove " + property.getPropertyName() + "? Guests will no longer see it." + warning)) {
                 return;
             }
             adminService.removeListing(property.getPropertyId());
             UiUtil.showInfo(this, "Listing removed.");
-            offerMarkReviewed(report);
             refresh();
+            offerMarkReviewed(report);
         } catch (Exception ex) {
             UiUtil.handle(this, ex);
         }
@@ -190,8 +194,8 @@ public class AdminReportsPanel extends JPanel {
         try {
             adminService.deactivateUser(report.getReportedItemId());
             UiUtil.showInfo(this, "Account deactivated.");
-            offerMarkReviewed(report);
             refresh();
+            offerMarkReviewed(report);
         } catch (Exception ex) {
             UiUtil.handle(this, ex);
         }
@@ -209,19 +213,20 @@ public class AdminReportsPanel extends JPanel {
         try {
             adminService.removeReview(report.getReportedItemId());
             UiUtil.showInfo(this, "Review removed.");
-            offerMarkReviewed(report);
             refresh();
+            offerMarkReviewed(report);
         } catch (Exception ex) {
             UiUtil.handle(this, ex);
         }
     }
 
-    /** After an action on the item. Skipped when the report is already reviewed. */
+    /** After an action on the item (the table is already refreshed). Skipped when the report is already reviewed. */
     private void offerMarkReviewed(Report report) throws Exception {
         if (report.getReportStatus() == ReportStatus.PENDING
                 && UiUtil.confirm(this, "Mark this report as reviewed too?")) {
             adminService.markReportReviewed(report.getReportId());
             UiUtil.showInfo(this, "Report marked as reviewed.");
+            refresh();
         }
     }
 

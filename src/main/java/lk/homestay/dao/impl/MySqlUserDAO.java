@@ -174,11 +174,12 @@ public class MySqlUserDAO implements UserDAO {
 
     @Override
     public boolean updateStatus(int userId, AccountStatus status) {
-        String sql = "UPDATE users SET account_status = ? WHERE user_id = ?";
+        String sql = "UPDATE users SET account_status = ? WHERE user_id = ? AND account_status <> ?";
         try (Connection con = DBConnection.getConnection();
              PreparedStatement ps = con.prepareStatement(sql)) {
             ps.setString(1, status.toDb());
             ps.setInt(2, userId);
+            ps.setString(3, status.toDb());
             return ps.executeUpdate() > 0;
         } catch (SQLException e) {
             throw new DataAccessException("Failed to update account status.", e);

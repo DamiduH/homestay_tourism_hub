@@ -1,10 +1,12 @@
 package lk.homestay.service;
 
+import lk.homestay.dao.BookingDAO;
 import lk.homestay.dao.ComplaintDAO;
 import lk.homestay.dao.PropertyDAO;
 import lk.homestay.dao.ReportDAO;
 import lk.homestay.dao.ReviewDAO;
 import lk.homestay.dao.UserDAO;
+import lk.homestay.dao.impl.MySqlBookingDAO;
 import lk.homestay.dao.impl.MySqlComplaintDAO;
 import lk.homestay.dao.impl.MySqlPropertyDAO;
 import lk.homestay.dao.impl.MySqlReportDAO;
@@ -42,6 +44,7 @@ public class AdminService {
     private final ReviewDAO reviewDAO;
     private final ComplaintDAO complaintDAO;
     private final ReportDAO reportDAO;
+    private final BookingDAO bookingDAO = new MySqlBookingDAO();
 
     public AdminService() {
         this(new MySqlUserDAO(), new MySqlPropertyDAO(), new MySqlReviewDAO(),
@@ -105,6 +108,12 @@ public class AdminService {
             throw new ValidationException("Property not found.");
         }
         return property;
+    }
+
+    /** Number of confirmed bookings on a listing, shown in the remove confirmation. */
+    public int countConfirmedBookings(int propertyId) throws ValidationException {
+        Session.requireRole(Role.ADMIN);
+        return bookingDAO.findConfirmedByProperty(propertyId).size();
     }
 
     /** The schema has no "removed" status, so a removed listing becomes inactive. */
@@ -185,6 +194,9 @@ public class AdminService {
     /** One line about the reported item. The item id is not a foreign key, so the item may be missing. */
     public String describeReportedItem(Report report) throws ValidationException {
         Session.requireRole(Role.ADMIN);
+        if (report == null) {
+            throw new ValidationException("Report not found.");
+        }
         int itemId = report.getReportedItemId();
         return switch (report.getReportedItemType()) {
             case PROPERTY -> describeProperty(itemId);

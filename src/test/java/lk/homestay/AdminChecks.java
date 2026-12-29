@@ -12,6 +12,7 @@ import lk.homestay.model.Report;
 import lk.homestay.model.Review;
 import lk.homestay.model.User;
 import lk.homestay.model.enums.AccountStatus;
+import lk.homestay.model.enums.PropertyStatus;
 import lk.homestay.model.enums.ComplaintStatus;
 import lk.homestay.model.enums.ReportItemType;
 import lk.homestay.model.enums.ReportStatus;
@@ -64,6 +65,11 @@ public class AdminChecks {
         run("M6-TC14", AdminChecks::tc14);
         run("Not found messages", AdminChecks::notFound);
         run("Row changed by someone else", AdminChecks::changedBySomeoneElse);
+        run("Stale updates are rejected", AdminChecks::staleUpdates);
+        run("Host deactivate and reactivate", AdminChecks::hostDeactivateReactivate);
+        run("Complaint 2000 character boundary", AdminChecks::complaintBoundary);
+        run("Describe user, review and null", AdminChecks::describeItems);
+        run("Deactivated user keeps bookings and reviews", AdminChecks::deactivatedKeepsData);
 
         System.out.printf("%nSummary: %d passed, %d failed%n", passed, failed);
         if (failed > 0) {
@@ -238,6 +244,106 @@ public class AdminChecks {
         expectMessage(() -> stale.deactivateUser(1), "This item was changed by someone else. Please refresh.");
     }
 
+    /** Repeated updates must not look like a success: the DAO changes no row when already in the target state. */
+    private static void staleUpdates() throws Exception {
+        login(ADMIN);
+        String stale = "This item was changed by someone else. Please refresh.";
+        MySqlUserDAO userDao = new MySqlUserDAO();
+        AdminService users = new AdminService(new MySqlUserDAO() {
+            @Override
+            public User findById(int userId) {
+                User u = super.findById(userId);
+                u.setAccountStatus(AccountStatus.DEACTIVATED); // pretend it is still deactivated
+                return u;
+            }
+        }, new MySqlPropertyDAO(), new MySqlReviewDAO(), new MySqlComplaintDAO(), new MySqlReportDAO());
+        expectMessage(() -> users.reactivateUser(1), stale);
+        check(!userDao.updateStatus(1, AccountStatus.ACTIVE), "DAO should change no row for user 1");
+        check(statusOf(1) == AccountStatus.ACTIVE, "user 1 should still be active");
+
+        AdminService properties = new AdminService(new MySqlUserDAO(), new MySqlPropertyDAO() {
+            @Override
+            public Property findById(int propertyId) {
+                Property p = super.findById(propertyId);
+                p.setActiveStatus(PropertyStatus.ACTIVE); // pretend it is still active
+                return p;
+            }
+        }, new MySqlReviewDAO(), new MySqlComplaintDAO(), new MySqlReportDAO());
+        expectMessage(() -> properties.removeListing(2), stale); // property 2 was removed in TC08
+
+        AdminService reviews = new AdminService(new MySqlUserDAO(), new MySqlPropertyDAO(), new MySqlReviewDAO() {
+            @Override
+            public Review findById(int reviewId) {
+                Review r = super.findById(reviewId);
+                r.setVisibilityStatus(ReviewVisibility.VISIBLE); // pretend it is still visible
+                return r;
+            }
+        }, new MySqlComplaintDAO(), new MySqlReportDAO());
+        expectMessage(() -> reviews.removeReview(1), stale); // review 1 was hidden in TC09
+
+        AdminService reports = new AdminService(new MySqlUserDAO(), new MySqlPropertyDAO(), new MySqlReviewDAO(),
+                new MySqlComplaintDAO(), new MySqlReportDAO() {
+            @Override
+            public Report findById(int reportId) {
+                Report r = super.findById(reportId);
+                r.setReportStatus(ReportStatus.PENDING); // pretend it is still pending
+                return r;
+            }
+        });
+        expectMessage(() -> reports.markReportReviewed(3), stale);
+    }
+
+    private static void hostDeactivateReactivate() throws Exception {
+        login(ADMIN);
+        User host = service.getAllGuestsAndHosts().stream()
+                .filter(u -> u.getRole() == Role.HOST && u.getAccountStatus() == AccountStatus.ACTIVE)
+                .findFirst().orElseThrow(() -> new AssertionError("no active host"));
+        service.deactivateUser(host.getUserId());
+        check(statusOf(host.getUserId()) == AccountStatus.DEACTIVATED, "host should be deactivated");
+        expectMessage(() -> login(host.getEmail()), DEACTIVATED);
+        login(ADMIN);
+        service.reactivateUser(host.getUserId());
+        check(statusOf(host.getUserId()) == AccountStatus.ACTIVE, "host should be active again");
+        login(host.getEmail());
+    }
+
+    private static void complaintBoundary() throws Exception {
+        login(ADMIN);
+        service.resolveComplaint(2, "x".repeat(2000));
+        Complaint resolved = new MySqlComplaintDAO().findById(2);
+        check(resolved.getComplaintStatus() == ComplaintStatus.RESOLVED, "complaint 2 should be resolved");
+        check(resolved.getResolutionDetails().length() == 2000, "all 2000 characters should be saved");
+    }
+
+    private static void describeItems() throws Exception {
+        login(ADMIN);
+        checkText(describeExisting(ReportItemType.USER, 1), "User #1: Nimal Perera (guest, active)");
+        String review = describeExisting(ReportItemType.REVIEW, 2);
+        check(review.startsWith("Review #2 by ") && review.endsWith("(visible)"), "unexpected review text: " + review);
+        expectMessage(() -> service.describeReportedItem(null), "Report not found.");
+    }
+
+    private static void deactivatedKeepsData() throws Exception {
+        login(ADMIN);
+        int bookingsBefore = new MySqlBookingDAO().findByGuest(1).size();
+        int reviewsBefore = guestReviewCount("Nimal Perera");
+        check(bookingsBefore > 0 && reviewsBefore > 0, "guest 1 should have bookings and reviews");
+        service.deactivateUser(1);
+        check(new MySqlBookingDAO().findByGuest(1).size() == bookingsBefore, "bookings should be unchanged");
+        check(guestReviewCount("Nimal Perera") == reviewsBefore, "reviews should be unchanged");
+        service.reactivateUser(1);
+    }
+
+    private static int guestReviewCount(String guestName) throws Exception {
+        return (int) service.getAllReviews().stream().filter(r -> guestName.equals(r.getGuestName())).count();
+    }
+
+    private static String describeExisting(ReportItemType type, int itemId) throws Exception {
+        Report report = new Report();
+        report.setReportedItemType(type);
+        report.setReportedItemId(itemId);
+        return service.describeReportedItem(report);
+    }
     // ---- Helpers ----
 
     private interface Check {

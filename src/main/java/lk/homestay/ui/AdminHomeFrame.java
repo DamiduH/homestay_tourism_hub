@@ -18,6 +18,8 @@ import javax.swing.JPanel;
 import javax.swing.JTabbedPane;
 import java.awt.BorderLayout;
 import java.awt.Font;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 
 /** Administrator window (US21): five tabs and Logout. Only an admin can open it. */
 public class AdminHomeFrame extends JFrame {
@@ -38,6 +40,12 @@ public class AdminHomeFrame extends JFrame {
         setSize(FRAME_WIDTH, FRAME_HEIGHT);
         setLocationRelativeTo(null);
         setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
+        addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosed(WindowEvent e) {
+                Session.logout();
+            }
+        });
         setLayout(new BorderLayout());
 
         usersPanel = new AdminUsersPanel();

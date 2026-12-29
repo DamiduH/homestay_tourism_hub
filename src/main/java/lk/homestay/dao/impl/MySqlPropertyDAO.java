@@ -194,12 +194,13 @@ public class MySqlPropertyDAO implements PropertyDAO {
 
     @Override
     public boolean updateStatus(int propertyId, PropertyStatus status) {
-        String sql = "UPDATE properties SET active_status = ? WHERE property_id = ?";
+        String sql = "UPDATE properties SET active_status = ? WHERE property_id = ? AND active_status <> ?";
         try (Connection con = DBConnection.getConnection();
              PreparedStatement ps = con.prepareStatement(sql)) {
 
             ps.setString(1, status.toDb());
             ps.setInt(2, propertyId);
+            ps.setString(3, status.toDb());
             return ps.executeUpdate() > 0;
         } catch (SQLException e) {
             throw new DataAccessException("Failed to update status for property " + propertyId + ".", e);

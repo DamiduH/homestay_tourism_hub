@@ -102,11 +102,16 @@ public class AdminListingsPanel extends JPanel {
             return;
         }
         String name = (String) tableModel.getValueAt(row, COL_NAME);
-        if (!UiUtil.confirm(this, "Remove " + name + "? Guests will no longer see it.")) {
-            return;
-        }
+        int propertyId = (Integer) tableModel.getValueAt(row, COL_ID);
         try {
-            adminService.removeListing((Integer) tableModel.getValueAt(row, COL_ID));
+            int confirmed = adminService.countConfirmedBookings(propertyId);
+            String warning = confirmed > 0
+                    ? "\nWarning: this listing has " + confirmed + " confirmed booking(s)."
+                    : "";
+            if (!UiUtil.confirm(this, "Remove " + name + "? Guests will no longer see it." + warning)) {
+                return;
+            }
+            adminService.removeListing(propertyId);
             UiUtil.showInfo(this, "Listing removed.");
             refresh();
         } catch (Exception ex) {

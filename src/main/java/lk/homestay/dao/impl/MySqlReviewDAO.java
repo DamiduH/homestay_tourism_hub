@@ -179,12 +179,13 @@ public class MySqlReviewDAO implements ReviewDAO {
 
     @Override
     public boolean hide(int reviewId) {
-        String sql = "UPDATE reviews SET visibility_status = ? WHERE review_id = ?";
+        String sql = "UPDATE reviews SET visibility_status = ? WHERE review_id = ? AND visibility_status <> ?";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setString(1, ReviewVisibility.HIDDEN.toDb());
             ps.setInt(2, reviewId);
+            ps.setString(3, ReviewVisibility.HIDDEN.toDb());
             return ps.executeUpdate() > 0;
         } catch (SQLException e) {
             throw new DataAccessException("Database error while hiding review.", e);

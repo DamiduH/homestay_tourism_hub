@@ -109,7 +109,7 @@ public class AdminReviewsPanel extends JPanel {
 
     private void updateButtons() {
         int row = table.getSelectedRow();
-        removeButton.setEnabled(row < 0 || "Visible".equals(tableModel.getValueAt(row, COL_VISIBILITY)));
+        removeButton.setEnabled(row >= 0 && "Visible".equals(tableModel.getValueAt(row, COL_VISIBILITY)));
     }
 
     private void handleRemove() {

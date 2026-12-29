@@ -124,8 +124,8 @@ public class AdminUsersPanel extends JPanel {
 
     private void updateButtons() {
         User user = getSelectedUser();
-        deactivateButton.setEnabled(user == null || user.getAccountStatus() == AccountStatus.ACTIVE);
-        reactivateButton.setEnabled(user == null || user.getAccountStatus() == AccountStatus.DEACTIVATED);
+        deactivateButton.setEnabled(user != null && user.getAccountStatus() == AccountStatus.ACTIVE);
+        reactivateButton.setEnabled(user != null && user.getAccountStatus() == AccountStatus.DEACTIVATED);
     }
 
     private void handleDeactivate() {

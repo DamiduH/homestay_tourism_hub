@@ -109,12 +109,13 @@ public class MySqlReportDAO implements ReportDAO {
 
     @Override
     public boolean markReviewed(int reportId) {
-        String sql = "UPDATE reports SET report_status = ? WHERE report_id = ?";
+        String sql = "UPDATE reports SET report_status = ? WHERE report_id = ? AND report_status <> ?";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setString(1, ReportStatus.REVIEWED.toDb());
             ps.setInt(2, reportId);
+            ps.setString(3, ReportStatus.REVIEWED.toDb());
             return ps.executeUpdate() > 0;
         } catch (SQLException e) {
             throw new DataAccessException("Database error while marking report as reviewed.", e);

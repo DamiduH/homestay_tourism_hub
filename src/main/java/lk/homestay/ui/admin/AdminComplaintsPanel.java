@@ -151,13 +151,16 @@ public class AdminComplaintsPanel extends JPanel {
         resolutionLabel.setText(resolved && complaint.getResolutionDate() != null
                 ? "Resolution details (resolved on " + complaint.getResolutionDate().format(DATE_FMT) + ")"
                 : "Resolution details");
-        resolveButton.setEnabled(!resolved);
+        resolveButton.setEnabled(open);
     }
 
     private void handleResolve() {
         Complaint complaint = getSelectedComplaint();
         if (complaint == null) {
             UiUtil.showError(this, "Please select a row first.");
+            return;
+        }
+        if (!UiUtil.confirm(this, "Mark this complaint as resolved?")) {
             return;
         }
         try {
